@@ -1,0 +1,103 @@
+From d0081efb304489cbb23198472b81ccad50c30667 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:14 +0200
+Subject: [PATCH 2/2] fix booting on Android 17
+
+---
+ bpf/loader/NetBpfLoad.cpp                        | 16 ++++++++++------
+ bpf/netd/BpfHandler.cpp                          | 14 +++++++++++++-
+ .../com_android_net_module_util_Bpf.cpp          |  4 +++-
+ 3 files changed, 26 insertions(+), 8 deletions(-)
+
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 7ba3247..f2a9095 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -1754,12 +1754,15 @@ static int doLoad(char** argv, char * const envp[]) {
+         //  kernel does not have CONFIG_BPF_JIT=y)
+         // BPF_JIT is required by R VINTF (which means 4.14/4.19/5.4 kernels),
+         // but 4.14/4.19 were released with P & Q, and only 5.4 is new in R+.
+-        if (!writeFile("/proc/sys/net/core/bpf_jit_enable", "1\n")) return 24;
++        if (!writeFile("/proc/sys/net/core/bpf_jit_enable", "1\n"))
++            ALOGE("write 1 to /proc/sys/net/core/bpf_jit_enable FAILED");
+ 
+         // Enable JIT kallsyms export for privileged users only
+         // (Note: this (open) will fail with ENOENT 'No such file or directory' if
+         //  kernel does not have CONFIG_HAVE_EBPF_JIT=y)
+-        if (!writeFile("/proc/sys/net/core/bpf_jit_kallsyms", "1\n")) return 25;
++        // As above.
++        if (!writeFile("/proc/sys/net/core/bpf_jit_kallsyms", "1\n"))
++            ALOGE("write 1 to /proc/sys/net/core/bpf_jit_kallsyms FAILED");
+     }
+ 
+     // Create all the pin subdirectories
+@@ -1784,14 +1787,13 @@ static int doLoad(char** argv, char * const envp[]) {
+         errno = 0;
+         uint32_t progId = bpfGetNextProgId(0);  // expect 0 with errno == ENOENT
+         if (progId || errno != ENOENT) {
+-            ALOGE("bpfGetNextProgId(zero) returned %u (errno %d)", progId, errno);
+-            return 32;
++            // BPF ids are global to the kernel: these belong to the host.
++            ALOGW("bpfGetNextProgId(zero) returned %u (errno %d) - host program, ignoring", progId, errno);
+         }
+         errno = 0;
+         uint32_t mapId = bpfGetNextMapId(0);  // expect 0 with errno == ENOENT
+         if (mapId || errno != ENOENT) {
+-            ALOGE("bpfGetNextMapId(zero) returned %u (errno %d)", mapId, errno);
+-            return 33;
++            ALOGW("bpfGetNextMapId(zero) returned %u (errno %d) - host map, ignoring", mapId, errno);
+         }
+     } else if (isAtLeastKernelVersion(4, 14)) {  // implies S through U QPR2
+         // bpfGetNext{Prog,Map}Id require 4.14+
+@@ -1836,9 +1838,11 @@ static int doLoad(char** argv, char * const envp[]) {
+         ALOGE("If this triggers reliably, you're probably missing kernel options or patches.");
+         ALOGE("If this triggers randomly, you might be hitting some memory allocation "
+               "problems or startup script race.");
++#if 0  // BPF programs do not load in a container.
+         ALOGE("--- DO NOT EXPECT SYSTEM TO BOOT SUCCESSFULLY ---");
+         sleep(20);
+         return 38;
++#endif
+     }
+ 
+     auto end = steady_clock::now();
+diff --git a/bpf/netd/BpfHandler.cpp b/bpf/netd/BpfHandler.cpp
+index 9b57548..202b59d 100644
+--- a/bpf/netd/BpfHandler.cpp
++++ b/bpf/netd/BpfHandler.cpp
+@@ -382,7 +382,19 @@ Result<void> BpfHandler::init(const char* cg2_path) {
+         unique_fd client(socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0));
+         if (!client.ok()) return Error(errno) << "socket4tcp";
+ 
+-        if (isKernel64Bit() == isUserspace64bit()
++        // Probe for TCP_ANDROID_L4S rather than assuming it from the
++        // version: a container runs the host kernel, which may not have it.
++        bool hasL4S;
++        {
++            bool b;
++            socklen_t len = sizeof(b);
++            hasL4S = !getsockopt(server.get(), SOL_TCP, TCP_ANDROID_L4S, &b, &len);
++            if (!hasL4S) ALOGW("TCP_ANDROID_L4S unsupported by this kernel,"
++                               " skipping the L4S self test");
++        }
++
++        if (hasL4S
++            && isKernel64Bit() == isUserspace64bit()
+             && isAtLeastKernelVersion(6, 1) && !isAtLeastKernelVersion(6, 18)) {
+             {
+                 bool b = false;
+diff --git a/staticlibs/native/bpfmapjni/com_android_net_module_util_Bpf.cpp b/staticlibs/native/bpfmapjni/com_android_net_module_util_Bpf.cpp
+index 055caa2..5ec525f 100644
+--- a/staticlibs/native/bpfmapjni/com_android_net_module_util_Bpf.cpp
++++ b/staticlibs/native/bpfmapjni/com_android_net_module_util_Bpf.cpp
+@@ -139,7 +139,9 @@ static jboolean com_android_net_module_util_BpfMap_nativeFindMapEntry(JNIEnv *en
+ static jint com_android_net_module_util_BpfMap_nativeSynchronizeKernelRCU(JNIEnv *env,
+                                                                           jclass clazz) {
+     const int pfSocket = socket(AF_KEY, SOCK_RAW | SOCK_CLOEXEC, PF_KEY_V2);
+-    if (pfSocket < 0) return -errno;
++    // PF_KEY_V2 is unavailable in a container; the error would surface
++    // as an ErrnoException and stop the boot.
++    if (pfSocket < 0) return 0;
+     // On Linux close() will always close the fd, any error it returns is a previous pending error.
+     if (close(pfSocket)) return -errno;  // in practice cannot fail
+     return 0;

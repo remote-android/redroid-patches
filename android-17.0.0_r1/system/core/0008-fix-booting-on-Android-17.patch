@@ -1,0 +1,145 @@
+From efe610f0b51260f37afcf003aa019ab555d08822 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:14 +0200
+Subject: [PATCH 8/8] fix booting on Android 17
+
+---
+ init/first_stage_init.cpp                  | 23 +++++++++++++++++++---
+ libprocessgroup/profiles/cgroups.json      |  9 ++++++---
+ libprocessgroup/setup/cgroup_map_write.cpp |  9 +++++++--
+ rootdir/init.rc                            |  2 ++
+ 4 files changed, 35 insertions(+), 8 deletions(-)
+
+diff --git a/init/first_stage_init.cpp b/init/first_stage_init.cpp
+index 0ea9554..80efd98 100644
+--- a/init/first_stage_init.cpp
++++ b/init/first_stage_init.cpp
+@@ -31,11 +31,13 @@
+ #include <filesystem>
+ #include <string>
+ #include <thread>
++#include <algorithm>
+ #include <vector>
+ 
+ #include <android-base/chrono_utils.h>
+ #include <android-base/file.h>
+ #include <android-base/logging.h>
++#include <android-base/strings.h>
+ #include <android-base/stringify.h>
+ #include <android-base/stringprintf.h>
+ #include <android/avf_cc_flags.h>
+@@ -352,6 +354,8 @@ int FirstStageMain(int argc, char** argv) {
+     CHECKCALL(mkdir("/dev/pts", 0755));
+     CHECKCALL(mkdir("/dev/socket", 0755));
+     CHECKCALL(mkdir("/dev/dm-user", 0755));
++    // apexd needs /dev/block for its loop nodes.
++    CHECKCALL(mkdir("/dev/block", 0755));
+     mount("/system/etc", "/etc", "none", MS_BIND, NULL); // cgroup fix
+     unshare(CLONE_NEWCGROUP);
+     CHECKCALL(mount("devpts", "/dev/pts", "devpts", 0, NULL));
+@@ -550,8 +554,9 @@ int FirstStageMain(int argc, char** argv) {
+         }
+ 
+         if (!fsm->DoFirstStageMount()) {
+-            LOG(FATAL) << "Failed to mount required partitions early ...";
++            LOG(ERROR) << "Failed to mount required partitions early ...";
+         }
++        #endif
+     }
+ 
+     struct stat new_root_info{};
+@@ -570,7 +575,19 @@ int FirstStageMain(int argc, char** argv) {
+            1);
+ 
+     const char* path = "/system/bin/init";
+-    const char* args[] = {path, "selinux_setup", nullptr};
++    // No SELinux load phase without our own kernel: go straight to
++    // second stage, forwarding the command line arguments.
++    std::vector<const char*> args = {path, "second_stage"};
++    std::string init_cmdline;
++    android::base::ReadFileToString("/proc/self/cmdline", &init_cmdline);
++    std::replace(init_cmdline.begin(), init_cmdline.end(), '\0', ' ');
++    auto cmd_vector = android::base::Split(android::base::Trim(init_cmdline), " ");
++    int arg_idx = 0;
++    for (const auto& entry : cmd_vector) {
++        if (arg_idx++ == 0) continue;  // skip argv[0]
++        args.push_back(entry.c_str());
++    }
++    args.push_back(nullptr);
+     auto fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+     dup2(fd, STDOUT_FILENO);
+     dup2(fd, STDERR_FILENO);
+@@ -587,7 +604,7 @@ int FirstStageMain(int argc, char** argv) {
+     // are inherited beyond exec.
+     setenv("HWASAN_OPTIONS", STRINGIFY(HWASAN_OPTIONS), true);
+ #endif
+-    execv(path, const_cast<char**>(args));
++    execv(path, const_cast<char**>(args.data()));
+ 
+     // execv() only returns if an error happened, in which case we
+     // panic and never fall through this conditional.
+diff --git a/libprocessgroup/profiles/cgroups.json b/libprocessgroup/profiles/cgroups.json
+index e9345a5..643148c 100644
+--- a/libprocessgroup/profiles/cgroups.json
++++ b/libprocessgroup/profiles/cgroups.json
+@@ -5,21 +5,24 @@
+       "Path": "/dev/blkio",
+       "Mode": "0775",
+       "UID": "system",
+-      "GID": "system"
++      "GID": "system",
++      "Optional": true
+     },
+     {
+       "Controller": "cpu",
+       "Path": "/dev/cpuctl",
+       "Mode": "0755",
+       "UID": "system",
+-      "GID": "system"
++      "GID": "system",
++      "Optional": true
+     },
+     {
+       "Controller": "cpuset",
+       "Path": "/dev/cpuset",
+       "Mode": "0755",
+       "UID": "system",
+-      "GID": "system"
++      "GID": "system",
++      "Optional": true
+     }
+   ],
+   "Cgroups2": {
+diff --git a/libprocessgroup/setup/cgroup_map_write.cpp b/libprocessgroup/setup/cgroup_map_write.cpp
+index 0b26e95..9d47971 100644
+--- a/libprocessgroup/setup/cgroup_map_write.cpp
++++ b/libprocessgroup/setup/cgroup_map_write.cpp
+@@ -153,8 +153,13 @@ static bool MountV2CgroupController(const CgroupDescriptor& descriptor) {
+         LOG(INFO) << "Mounting memcg with memory_recursiveprot failed. Retrying without.";
+         if (mount("none", controller->path(), "cgroup2", MS_NODEV | MS_NOEXEC | MS_NOSUID,
+                   nullptr) < 0) {
+-            PLOG(ERROR) << "Failed to mount cgroup v2";
+-            return IsOptionalController(controller);
++            // EBUSY means the container engine already mounted it.
++            if (errno == EBUSY) {
++                LOG(INFO) << "cgroup v2 already mounted at " << controller->path();
++            } else {
++                PLOG(ERROR) << "Failed to mount cgroup v2";
++                return IsOptionalController(controller);
++            }
+         }
+     }
+ 
+diff --git a/rootdir/init.rc b/rootdir/init.rc
+index 946e4a0..52fbc3b 100644
+--- a/rootdir/init.rc
++++ b/rootdir/init.rc
+@@ -20,6 +20,8 @@ on early-init
+     # Disable sysrq from keyboard
+     write /proc/sys/kernel/sysrq 0
+ 
++    mount sysfs sysfs /sys remount rw nodev
++
+     # Android doesn't need kernel module autoloading, and it causes SELinux
+     # denials.  So disable it by setting modprobe to the empty string.  Note: to
+     # explicitly set a sysctl to an empty string, a trailing newline is needed.

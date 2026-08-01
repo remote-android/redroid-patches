@@ -1,0 +1,46 @@
+From 547ae375669dd5fcbea22528caaa81e811d0bbd6 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:14 +0200
+Subject: [PATCH 2/2] fix booting on Android 17
+
+---
+ server/Controllers.cpp      | 5 +++--
+ server/TetherController.cpp | 2 ++
+ 2 files changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/server/Controllers.cpp b/server/Controllers.cpp
+index 8a2c3be..64f5b09 100644
+--- a/server/Controllers.cpp
++++ b/server/Controllers.cpp
+@@ -324,7 +324,8 @@ int Controllers::initIptablesRules() {
+ void Controllers::init() {
+     if (initIptablesRules()) {
+         gLog.error("Failed to initialize iptables rules");
+-        exit(1);
++        // Do not abort on bandwidth controller failure.
++        // exit(1);
+     }
+     Stopwatch s;
+ 
+@@ -341,7 +342,7 @@ void Controllers::init() {
+ 
+     if (int ret = RouteController::Init(NetworkController::LOCAL_NET_ID)) {
+         gLog.error("Failed to initialize RouteController (%s)", strerror(-ret));
+-        exit(3);
++        // exit(3);
+     }
+     gLog.info("Initializing RouteController: %" PRId64 "us", s.getTimeAndResetUs());
+ 
+diff --git a/server/TetherController.cpp b/server/TetherController.cpp
+index a582cd8..a62df51 100644
+--- a/server/TetherController.cpp
++++ b/server/TetherController.cpp
+@@ -918,6 +918,8 @@ StatusOr<TetherController::TetherStatsList> TetherController::getTetherStats() {
+                                                       target == V4 ? "IPv4": "IPv6",
+                                                       parsedIptablesOutput.c_str()));
+ #endif
++            // Deliberately unused: the #if 0 above drops the only reader.
++            (void)ret;
+         }
+     }
+ 

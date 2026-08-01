@@ -1,0 +1,21 @@
+From 53f157d0f37b984881e2fee16b1ea62c12ccffa6 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:13 +0200
+Subject: [PATCH 3/8] ? fix first stage mount
+
+---
+ init/first_stage_init.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/init/first_stage_init.cpp b/init/first_stage_init.cpp
+index 90d6587..4754eb5 100644
+--- a/init/first_stage_init.cpp
++++ b/init/first_stage_init.cpp
+@@ -539,6 +539,7 @@ int FirstStageMain(int argc, char** argv) {
+         if (!fsm) {
+             fsm = CreateFirstStageMount(cmdline);
+         }
++        #if 0
+         if (!fsm) {
+             LOG(FATAL) << "FirstStageMount not available";
+         }
