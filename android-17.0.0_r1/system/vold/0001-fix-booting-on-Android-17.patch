@@ -1,0 +1,22 @@
+From fe14df13a5308e9c3893ead8d134ead56c6fbd5a Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:14 +0200
+Subject: [PATCH] fix booting on Android 17
+
+---
+ Utils.cpp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/Utils.cpp b/Utils.cpp
+index a55a57e..56c4f77 100644
+--- a/Utils.cpp
++++ b/Utils.cpp
+@@ -262,7 +262,7 @@ int SetQuotaProjectId(const std::string& path, long projectId) {
+             return 0; // swallow
+         }
+         PLOG(ERROR) << "Failed to set project id on " << path;
+-        return ret;
++        // Project quotas do not exist on overlayfs.
+     }
+     return 0;
+ }

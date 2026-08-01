@@ -1,0 +1,23 @@
+From 1d75d3f8e58f714a0c1189d30340e2268d7ab5c4 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:13 +0200
+Subject: [PATCH 4/8] ignore input subsystem
+
+---
+ rootdir/ueventd.rc | 3 ---
+ 1 file changed, 3 deletions(-)
+
+diff --git a/rootdir/ueventd.rc b/rootdir/ueventd.rc
+index 80ef6a1..07498f7 100644
+--- a/rootdir/ueventd.rc
++++ b/rootdir/ueventd.rc
+@@ -12,9 +12,6 @@ subsystem drm
+     devname uevent_devpath
+     dirname /dev/dri
+ 
+-subsystem input
+-    devname uevent_devpath
+-    dirname /dev/input
+ 
+ subsystem sound
+     devname uevent_devpath

@@ -1,0 +1,74 @@
+From f9ac5bd44fe36e5f2f34531e2181860d491eed06 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:14 +0200
+Subject: [PATCH 3/3] fix booting on Android 17
+
+---
+ media/libstagefright/codecs/avcdec/Android.bp   | 2 ++
+ media/libstagefright/codecs/avcenc/Android.bp   | 1 +
+ media/libstagefright/codecs/hevcdec/Android.bp  | 1 +
+ media/libstagefright/codecs/mpeg2dec/Android.bp | 1 +
+ media/libstagefright/omx/Android.bp             | 1 +
+ 5 files changed, 6 insertions(+)
+
+diff --git a/media/libstagefright/codecs/avcdec/Android.bp b/media/libstagefright/codecs/avcdec/Android.bp
+index 1c2f9be..ed9a550 100644
+--- a/media/libstagefright/codecs/avcdec/Android.bp
++++ b/media/libstagefright/codecs/avcdec/Android.bp
+@@ -16,6 +16,8 @@ cc_library_shared {
+ 
+     cflags: [
+         "-Wall",
++        // Must come after -Wall, which would turn it back on.
++        "-Wno-unused-but-set-variable",
+     ],
+ 
+     version_script: "exports.lds",
+diff --git a/media/libstagefright/codecs/avcenc/Android.bp b/media/libstagefright/codecs/avcenc/Android.bp
+index 586088c..ccf6621 100644
+--- a/media/libstagefright/codecs/avcenc/Android.bp
++++ b/media/libstagefright/codecs/avcenc/Android.bp
+@@ -27,6 +27,7 @@ cc_library_shared {
+     cflags: [
+         "-Wall",
+         "-Wno-unused-variable",
++        "-Wno-unused-but-set-variable",
+     ],
+     ldflags: ["-Wl,-Bsymbolic"],
+ 
+diff --git a/media/libstagefright/codecs/hevcdec/Android.bp b/media/libstagefright/codecs/hevcdec/Android.bp
+index 2c4091b..21bc5f5 100644
+--- a/media/libstagefright/codecs/hevcdec/Android.bp
++++ b/media/libstagefright/codecs/hevcdec/Android.bp
+@@ -17,6 +17,7 @@ cc_library_shared {
+     cflags: [
+         "-Wall",
+         "-Wno-unused-variable",
++        "-Wno-unused-but-set-variable",
+     ],
+ 
+     version_script: "exports.lds",
+diff --git a/media/libstagefright/codecs/mpeg2dec/Android.bp b/media/libstagefright/codecs/mpeg2dec/Android.bp
+index abd1379..fc3a41d 100644
+--- a/media/libstagefright/codecs/mpeg2dec/Android.bp
++++ b/media/libstagefright/codecs/mpeg2dec/Android.bp
+@@ -17,6 +17,7 @@ cc_library_shared {
+     cflags: [
+         "-Wall",
+         "-Wno-unused-variable",
++        "-Wno-unused-but-set-variable",
+     ],
+ 
+     version_script: "exports.lds",
+diff --git a/media/libstagefright/omx/Android.bp b/media/libstagefright/omx/Android.bp
+index 6055698..faaf623 100644
+--- a/media/libstagefright/omx/Android.bp
++++ b/media/libstagefright/omx/Android.bp
+@@ -189,6 +189,7 @@ cc_defaults {
+ 
+     cflags: [
+         "-Werror",
++                    "-Wno-unused-but-set-variable",
+     ],
+ 
+     header_libs: [

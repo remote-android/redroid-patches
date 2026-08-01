@@ -1,0 +1,21 @@
+From e2d38c1056a3e35951878db3b5883d49ffe67876 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:14 +0200
+Subject: [PATCH 7/8] skip fusectl mount
+
+---
+ rootdir/init.rc | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/rootdir/init.rc b/rootdir/init.rc
+index bd68114..946e4a0 100644
+--- a/rootdir/init.rc
++++ b/rootdir/init.rc
+@@ -235,7 +235,6 @@ on init
+     exec -- /vendor/bin/binder_alloc /dev/binderfs/binder-control binder hwbinder vndbinder
+ 
+     # Mount fusectl
+-    mount fusectl none /sys/fs/fuse/connections
+ 
+     symlink /dev/binderfs/binder /dev/binder
+     symlink /dev/binderfs/hwbinder /dev/hwbinder

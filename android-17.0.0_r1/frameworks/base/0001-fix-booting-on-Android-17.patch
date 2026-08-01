@@ -1,0 +1,23 @@
+From a4446192c3a555e4101de57a45bfe15b9e7ac0b0 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:14 +0200
+Subject: [PATCH] fix booting on Android 17
+
+---
+ services/core/java/com/android/server/am/ProcessList.java | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index d8e2cfa..aa14c91 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2694,7 +2694,8 @@ public final class ProcessList extends ProcessListInternal
+                             if (res == -OsConstants.ESRCH) {
+                                 Slog.e(ActivityManagerService.TAG, errorStr);
+                             } else {
+-                                throw new AssertionError(errorStr);
++                                // Log instead of aborting: cgroups cannot be created here.
++                                Slog.e(ActivityManagerService.TAG, errorStr);
+                             }
+                         } else {
+                             app.mProcessGroupCreated = true;

@@ -1,0 +1,21 @@
+From ad245f994772091f7166fce6444faa46e8ec5b34 Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:14 +0200
+Subject: [PATCH 2/2] ignore /proc/config.gz failed read
+
+---
+ KernelConfigs.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/KernelConfigs.cpp b/KernelConfigs.cpp
+index 34dbdd3..49a000c 100644
+--- a/KernelConfigs.cpp
++++ b/KernelConfigs.cpp
+@@ -46,6 +46,7 @@ status_t LoadKernelConfigs(std::map<std::string, std::string>* configs) {
+     gzFile f = gzopen("/proc/config.gz", "rb");
+     if (f == NULL) {
+         LOG(ERROR) << "Could not open /proc/config.gz: " << errno;
++        errno = 0; // HACKED
+         return -errno;
+     }
+ 

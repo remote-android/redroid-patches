@@ -1,0 +1,21 @@
+From b84a07b30f4a0721690340aa5abea51a89ffe88d Mon Sep 17 00:00:00 2001
+From: redroid-17 <noreply@localhost>
+Date: Sat, 1 Aug 2026 11:27:13 +0200
+Subject: [PATCH 1/2] fix booting
+
+---
+ service/jni/com_android_server_connectivity_ClatCoordinator.cpp | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+index 70991eb..c425ad6 100644
+--- a/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
++++ b/service/jni/com_android_server_connectivity_ClatCoordinator.cpp
+@@ -132,6 +132,7 @@ static void verifyClatPerms() {
+ 
+ #undef V2
+ 
++    fatal = false;
+     if (fatal) abort();
+ }
+ 
